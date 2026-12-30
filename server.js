@@ -34,14 +34,14 @@ const select = db.prepare('SELECT revision, data FROM workspace WHERE id=1')
 if (!select.get()) db.prepare('INSERT INTO workspace VALUES (1, 0, ?)').run(JSON.stringify(seed()))
 const update = db.prepare('UPDATE workspace SET data=?, revision=revision+1 WHERE id=1')
 domain.useDatabase({
-  read: () => JSON.parse(select.get().data),
+  read: () => domain.normalizeMachineState(JSON.parse(select.get().data)),
   write: data => update.run(JSON.stringify(data)),
 })
 const methods = {
   clients: ['save', 'archive'], projects: ['save', 'update'],
   devices: ['save', 'register', 'update', 'changePcb', 'assign', 'simulate'],
   configuration: ['save'], qr: ['update', 'scan'], payments: ['begin', 'reconcile'],
-  maintenance: ['save'], notifications: ['mark'], users: ['save'], settings: ['save', 'reset'],
+  notifications: ['mark'], users: ['save'], settings: ['save', 'reset'],
 }
 const routes = new Map(Object.entries(methods).flatMap(([name, actions]) =>
   actions.map(action => ['/api/' + name + '/' + action, domain[name][action]])))
@@ -102,7 +102,8 @@ const server = createServer(async (req, res) => {
       result = await action(...args)
     }
     const { revision, data } = select.get()
-    send(200, { revision, data: JSON.parse(data), result })
+    const { archivedMaintenance, ...workspace } = domain.normalizeMachineState(JSON.parse(data))
+    send(200, { revision, data: workspace, result })
   } catch (error) {
     send(400, { error: error.message })
   }
